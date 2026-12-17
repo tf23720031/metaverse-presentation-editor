@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>元宇宙商業模式重塑 · 簡報編輯室</title><link rel="stylesheet" href="editor.css"></head>
-<body>
-<header><div class="identity"><span class="book" aria-hidden="true">▱</span><div><strong>元宇宙商業模式重塑</strong><small>簡報編輯室</small></div></div><div class="headtools"><button id="undo" title="復原 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Shift+Z">↷</button><i></i><button id="file">檔案 ▾</button><button id="compare">原稿比對</button><button id="play" class="primary">▷　播放</button></div></header>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>元宇宙商業模式重塑 · 簡報編輯室</title><link rel="stylesheet" href="editor.css?v=20261217232412"></head>
+<body class="viewOnly"><div id="loading">簡報載入中…</div><div id="gate" hidden></div>
+<header><div class="identity"><span class="book" aria-hidden="true">▱</span><div><strong>元宇宙商業模式重塑</strong><small id="modeLabel">觀看模式</small></div></div><div class="headtools"><button id="undo" title="復原 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Shift+Z">↷</button><i></i><span id="sync" class="wait" role="status">連線中…</span><button id="file">檔案 ▾</button><button id="share">分享</button><button id="compare">原稿比對</button><button id="play" class="primary">▷　播放</button></div></header>
 <main>
 <aside id="left"><nav class="tabs"><button id="pagesTab" aria-pressed="true">頁面</button><button id="layersTab" aria-pressed="false">圖層</button></nav><div id="navigator"></div></aside>
 <section class="studio"><div class="bar"><div class="barset"><button id="pointer" class="active" title="選取與框選" aria-label="選取與框選">↖</button><button id="addText" title="新增文字"><b>T</b> 文字</button><button id="addShape">◇ 圖形</button><button id="guide">參考線</button></div><div class="barset"><button id="panels" title="切換側欄">側欄</button><button id="help" title="操作說明">?</button></div></div>
@@ -12,4 +12,4 @@
 <div id="popup" hidden></div><dialog id="dialog"><div class="dialoghead"><h2 id="dialogTitle"></h2><button id="closeDialog" aria-label="關閉">×</button></div><div id="dialogBody"></div></dialog>
 <div id="playControls" hidden><button id="prev" aria-label="上一頁">‹</button><span id="playNumber"></span><button id="next" aria-label="下一頁">›</button><button id="exitPlay">結束播放</button></div>
 <input id="importFile" type="file" accept=".json" hidden>
-<script src="assets.js"></script><script src="deck.js"></script><script src="editor.js"></script></body></html>
+<script defer src="config.js?v=20261217232412"></script><script defer src="assets.js?v=20261217232412"></script><script defer src="deck.js?v=20261217232412"></script><script defer src="sync.js?v=20261217232412"></script><script defer src="editor.js?v=20261217232412"></script></body></html>

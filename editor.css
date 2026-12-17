@@ -13,3 +13,7 @@ footer{min-height:36px;gap:8px;padding:4px 14px;background:#f6f8f6;border-top:1p
 #art{opacity:.999}
 .knob{z-index:2}.spin:before{pointer-events:none}
 .headtools button[aria-pressed=true]{background:#cfe6f1;color:#123b50}
+#sync{font-size:12px;padding:0 8px;white-space:nowrap;color:#cfe0ea}#sync:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:#e0b04d}#sync.ok:before{background:#63c08a}#sync.bad:before{background:#ef7b6c}
+#loading,#gate{position:fixed;inset:0;z-index:90;background:#fafbf9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#172d3b}#gate{z-index:100}#gate h1{font-size:24px;margin:0 0 8px}#gate p{margin:0;color:#546875}
+.viewOnly #undo,.viewOnly #redo,.viewOnly #file,.viewOnly #share,.viewOnly .headtools i,.viewOnly .bar,.viewOnly #right,.viewOnly .tabs{display:none}.viewOnly main{grid-template-columns:187px minmax(0,1fr)}.viewOnly.noSides main{grid-template-columns:minmax(0,1fr)}.version{justify-content:space-between;align-items:center}#dialogBody h3{font-size:14px;margin:14px 0 0}.guideRow .dialoginput{flex:1;width:auto}
+@media(max-width:760px){#sync{font-size:0;padding:0 4px}#sync:before{margin:0}.headtools #share{padding:5px}}
