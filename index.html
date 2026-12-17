@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>元宇宙商業模式重塑 · 簡報編輯室</title><link rel="stylesheet" href="editor.css"></head>
+<body>
+<header><div class="identity"><span class="book" aria-hidden="true">▱</span><div><strong>元宇宙商業模式重塑</strong><small>簡報編輯室</small></div></div><div class="headtools"><button id="undo" title="復原 Ctrl+Z">↶</button><button id="redo" title="重做 Ctrl+Shift+Z">↷</button><i></i><button id="file">檔案 ▾</button><button id="compare">原稿比對</button><button id="play" class="primary">▷　播放</button></div></header>
+<main>
+<aside id="left"><nav class="tabs"><button id="pagesTab" aria-pressed="true">頁面</button><button id="layersTab" aria-pressed="false">圖層</button></nav><div id="navigator"></div></aside>
+<section class="studio"><div class="bar"><div class="barset"><button id="pointer" class="active" title="選取與框選" aria-label="選取與框選">↖</button><button id="addText" title="新增文字"><b>T</b> 文字</button><button id="addShape">◇ 圖形</button><button id="guide">參考線</button></div><div class="barset"><button id="panels" title="切換側欄">側欄</button><button id="help" title="操作說明">?</button></div></div>
+<div class="desk"><div id="viewport"><div id="sheet"><div id="art"></div><div id="guideLayer"></div><div id="selectionLayer"></div><div id="refClip"><img id="reference" alt="本頁 PDF 原稿"></div><div id="seam"></div></div></div>
+<div id="compareControls" hidden><span>原始 PDF</span><input id="split" type="range" min="0" max="100" value="50" aria-label="原稿覆蓋比例"><span>重建稿</span><button id="exitCompare">結束比對</button></div></div>
+<footer><span id="pageLabel"></span><span id="status" role="status"></span><label class="zoom">縮放 <select id="zoom"><option value="fit">符合視窗</option><option>50%</option><option>75%</option><option>100%</option><option>150%</option><option>200%</option><option>300%</option></select></label></footer></section>
+<aside id="right"><div class="asideTitle"><strong>物件屬性</strong><span id="selectionCount"></span></div><div id="inspector"></div></aside></main>
+<div id="popup" hidden></div><dialog id="dialog"><div class="dialoghead"><h2 id="dialogTitle"></h2><button id="closeDialog" aria-label="關閉">×</button></div><div id="dialogBody"></div></dialog>
+<div id="playControls" hidden><button id="prev" aria-label="上一頁">‹</button><span id="playNumber"></span><button id="next" aria-label="下一頁">›</button><button id="exitPlay">結束播放</button></div>
+<input id="importFile" type="file" accept=".json" hidden>
+<script src="assets.js"></script><script src="deck.js"></script><script src="editor.js"></script></body></html>

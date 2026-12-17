@@ -1,0 +1,4 @@
+*.js -text
+*.css -text
+*.html -text
+*.woff binary
