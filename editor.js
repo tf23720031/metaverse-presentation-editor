@@ -36,7 +36,7 @@ function historyStep(back){
     const [k,a,b]=row,from=back?b:a,to=back?a:b;if(now.get(k)!==from){skipped++;continue}
     const i=k.indexOf('/'),sid=k.slice(0,i),slide=deck.find(s=>s.id===sid),oid=k.slice(i+1);if(!slide&&oid!=='__slide'){skipped++;continue}done.push(row);
     if(oid==='__slide'){if(to===undefined){if(deck.length>1)deck.splice(deck.indexOf(slide),1)}else{const v=JSON.parse(to);if(slide)Object.assign(slide,v);else{const base=seed.find(s=>s.id===sid);deck.push({id:sid,...v,reference:base?.reference,thumb:base?.thumb,objects:[],guides:[]});now.set(sid+'/__guides',undefined)}}continue}
-    if(oid==='__guides'){slide.guides=JSON.parse(to);continue}
+    if(oid==='__guides'){if(to!==undefined)slide.guides=JSON.parse(to);continue}
     const at=slide.objects.findIndex(o=>o.id===oid);
     if(to===undefined)slide.objects.splice(at,1);else if(at>=0)slide.objects[at]=JSON.parse(to);else slide.objects.push(JSON.parse(to));
   }
@@ -48,7 +48,7 @@ function sortPages(){deck.sort((a,b)=>a.pos-b.pos||(a.id<b.id?-1:1))}
 function addPage(source){
   const s=current(),next=deck[page+1],pos=next?(s.pos+next.pos)/2:s.pos+1,ids=new Map(),groups=new Map();
   const paper=newObj('image','藍圖底',0,0,W,H);Object.assign(paper,{z:0,locked:true,asset:'blank-bg',crop:[0,0,0,0]});const list=source?copy(s.objects):[paper];
-  for(const o of list){const n=uid();ids.set(o.id,n);o.id=n;if(o.group){if(!groups.has(o.group))groups.set(o.group,uid());o.group=groups.get(o.group)}}
+  for(const o of list){if(source)Motion.bake(o,o);const n=uid();ids.set(o.id,n);o.id=n;if(o.group){if(!groups.has(o.group))groups.set(o.group,uid());o.group=groups.get(o.group)}}
   for(const o of list)if(o.action?.target)o.action.target=ids.get(o.action.target)||'';
   mutate(()=>{deck.splice(page+1,0,{id:'p-'+uid().slice(0,36),title:source?s.title+'（副本）':'新頁面',pos,objects:list,guides:source?copy(s.guides):[]});page++;selected.clear()});
   $('navigator').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});say(source?'已複製頁面':'已新增頁面');
@@ -127,7 +127,7 @@ function drawObject(o){
   else{const shell=make('div','cropWindow'),im=make('img');im.src=asset(o.asset);im.alt='';im.draggable=false;const [l,t,r,b]=o.crop||[0,0,0,0],dw=100-l-r,dh=100-t-b;Object.assign(im.style,{width:10000/dw+'%',height:10000/dh+'%',left:-100*l/dw+'%',top:-100*t/dh+'%'});shell.append(im);e.append(shell)}
   return e;
 }
-function drawArt(){$('art').replaceChildren(...objects().map(drawObject))}
+function drawArt(){$('art').replaceChildren(...objects().map(drawObject));Motion.afterDraw()}
 function resize(){
   const v=$('viewport'),width=v.clientWidth,height=v.clientHeight,pad=playing?0:Math.min(30,width*.045);
   scale=playing||fitMode==='fit'?Math.max(.04,Math.min((width-pad*2)/W,(height-pad*2)/H)):parseInt(fitMode)/100;
@@ -150,8 +150,8 @@ function nav(){
   }
   wrap.scrollTop=oldScroll;wrap.scrollLeft=oldLeft;
 }
-function go(i){finishText();page=Math.max(0,Math.min(deck.length-1,i));if(comparing&&!current().reference)compare(false);selected.clear();smartLines=[];render();if(playing)animateSlide();else{clearTimeout(saveTimer);saveTimer=setTimeout(flush,180)}if(tab==='pages')$('navigator').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})}
-function render(){drawArt();$('reference').src=asset(current().reference);$('compare').disabled=!current().reference;$('compare').title=current().reference?'':'新增的頁面沒有 PDF 原稿';$('pageTools').hidden=viewOnly||tab!=='pages';$('pageLabel').textContent=String(page+1).padStart(2,'0')+' / '+String(deck.length).padStart(2,'0')+'　·　16∶9';$('playNumber').textContent=(page+1)+' / '+deck.length;nav();inspector();overlay();resize();historyButtons()}
+function go(i){finishText();page=Math.max(0,Math.min(deck.length-1,i));if(comparing&&!current().reference)compare(false);selected.clear();smartLines=[];render();if(playing)Motion.arrived();else{clearTimeout(saveTimer);saveTimer=setTimeout(flush,180)}if(tab==='pages')$('navigator').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})}
+function render(){drawArt();$('reference').src=asset(current().reference);$('compare').disabled=!current().reference;$('compare').title=current().reference?'':'新增的頁面沒有 PDF 原稿';$('pageTools').hidden=viewOnly||tab!=='pages';$('pageLabel').textContent=String(page+1).padStart(2,'0')+' / '+String(deck.length).padStart(2,'0')+'　·　16∶9';nav();inspector();overlay();resize();historyButtons()}
 function refreshSelection(){if(tab==='layers')nav();inspector();overlay()}
 function pickObject(o,add=false,individual=false){
   if(!o){if(!add)selected.clear();return}
@@ -269,7 +269,7 @@ function finishText(cancel=false){
   Sync.settle();drawArt();refreshSelection()
 }
 function copySelected(cut=false){const list=cut?movable():chosen();if(!list.length)return;clipboard=copy(list);if(cut)drop();say(cut?'已剪下物件':'已複製物件，可跨頁貼上')}
-function paste(list=clipboard){if(!list.length)return;mutate(()=>{const groups=new Map(),ids=new Map(list.map(o=>[o.id,uid()]));selected.clear();for(const item of list){const o=copy(item);o.id=ids.get(item.id);o.x+=16;o.y+=16;o.locked=false;o.hidden=false;if(o.group){if(!groups.has(o.group))groups.set(o.group,uid());o.group=groups.get(o.group)}if(o.action?.target&&ids.has(o.action.target))o.action.target=ids.get(o.action.target);objects().push(o);selected.add(o.id)}})}
+function paste(list=clipboard){if(!list.length)return;mutate(()=>{const groups=new Map(),ids=new Map(list.map(o=>[o.id,uid()]));selected.clear();for(const item of list){const o=Motion.bake(copy(item),item);o.id=ids.get(item.id);o.x+=16;o.y+=16;o.locked=false;o.hidden=false;if(o.group){if(!groups.has(o.group))groups.set(o.group,uid());o.group=groups.get(o.group)}if(o.action?.target&&ids.has(o.action.target))o.action.target=ids.get(o.action.target);objects().push(o);selected.add(o.id)}})}
 function drop(){const ids=new Set(movable().map(o=>o.id));if(!ids.size)return;mutate(()=>{current().objects=objects().filter(o=>!ids.has(o.id));for(const o of objects())if(o.action&&ids.has(o.action.target))delete o.action;selected.clear()})}
 function groupObjects(join){const list=movable();if(!list.length||join&&list.length<2)return;mutate(()=>{const id=join?uid():null;list.forEach(o=>o.group=id)})}
 function reorder(dir){const list=movable();if(!list.length)return;const ids=new Set(list.map(o=>o.id));mutate(()=>{const a=objects();if(dir>0){for(let i=a.length-2;i>=0;i--)if(ids.has(a[i].id)&&!ids.has(a[i+1].id))[a[i],a[i+1]]=[a[i+1],a[i]]}else{for(let i=1;i<a.length;i++)if(ids.has(a[i].id)&&!ids.has(a[i-1].id))[a[i],a[i-1]]=[a[i-1],a[i]]}})}
@@ -308,12 +308,12 @@ function inspector(){
   $('selectionCount').textContent=list.length?String(list.length).padStart(2,'0'):'';
   if(comparing){const s=section(root,'原稿比對');note(s,'拖動滑桿查看同一位置的原始 PDF 與目前編輯結果。拉到最左側可查看整張重建稿。');return}
   if(viewOnly){const s=section(root,current().title);note(s,'觀看模式。內容更新時會自動顯示。');return}
-  if(!list.length){const s=section(root,'目前頁面');field(fields(s),'頁面名稱',current().title,{type:'text',wide:true},v=>mutate(()=>current().title=v.trim().slice(0,80)||'未命名頁面'));note(s,'1344 × 756 px　·　'+objects().length+' 個物件');const t=section(root,'畫布操作');row(t,[['選取本頁所有文字',selectTexts]]);note(t,'點選物件以調整屬性，雙擊文字可直接修改。從空白處拖曳可框選，按住 Shift 可加選。');snapSection(root);return}
+  if(!list.length){const s=section(root,'目前頁面');field(fields(s),'頁面名稱',current().title,{type:'text',wide:true},v=>mutate(()=>current().title=v.trim().slice(0,80)||'未命名頁面'));note(s,'1344 × 756 px　·　'+objects().length+' 個物件');const t=section(root,'畫布操作');row(t,[['選取本頁所有文字',selectTexts]]);note(t,'點選物件以調整屬性，雙擊文字可直接修改。從空白處拖曳可框選，按住 Shift 可加選。');Motion.pagePanel(root);snapSection(root);return}
   const title=section(root,o?({text:'文字',svg:'向量圖形',shape:'幾何圖形',image:'圖像'}[o.kind]||'物件'):'多物件選取');
   const h=make('h2');h.textContent=o?(o.name.length>40?o.name.slice(0,40)+'…':o.name):list.length+' 個物件';title.append(h);
   row(title,[[list.every(v=>v.locked)?'解鎖':'鎖定',()=>mutate(()=>{const state=!list.every(v=>v.locked);list.forEach(v=>v.locked=state)})],[list.every(v=>v.hidden)?'顯示':'隱藏',()=>mutate(()=>{const state=!list.every(v=>v.hidden);list.filter(v=>!v.locked).forEach(v=>v.hidden=state)})]]);
   if(!mov.length){note(title,'可在圖層清單切換顯示及鎖定。');return}
-  const texts=mov.filter(v=>v.kind==='text');if(!o&&texts.length>1)textGroup(root,texts);else if(!o&&texts.length)note(title,'再選一段以上的文字，就能一起修改樣式。');
+  const texts=mov.filter(v=>v.kind==='text');if(!o&&texts.length>1)textGroup(root,texts);else if(!o&&texts.length)note(title,'再選一段以上的文字，就能一起修改樣式。');if(!o)Motion.panel(root,mov);
   if(o){
     const s=section(root,'位置與尺寸'),g=fields(s);
     for(const [key,label] of [['x','X'],['y','Y'],['w','寬度'],['h','高度'],['rotation','旋轉 °']]){
@@ -335,9 +335,7 @@ function inspector(){
     }else if(o.kind==='shape'){
       const g=fields(section(root,o.shape==='path'?'線條樣式':'圖形樣式'));if(!['path','line'].includes(o.shape))field(g,'填色',o.style.fill,{type:'color'},v=>mutate(()=>o.style.fill=v));field(g,'描邊',o.style.stroke,{type:'color'},v=>mutate(()=>o.style.stroke=v));field(g,'線寬',o.style.strokeWidth,{min:0,max:60},v=>mutate(()=>o.style.strokeWidth=v));if(o.shape==='path')field(g,'虛線間隔',o.style.dash||0,{min:0,max:60},v=>mutate(()=>o.style.dash=v));
     }
-    const sec=section(root,'播放設定'),af=fields(sec);
-    field(af,'進場動畫',o.animation.type,{values:['無','淡入','上移','放大'],ids:['none','fade','rise','zoom']},v=>mutate(()=>o.animation.type=v));
-    field(af,'時長 ms',o.animation.duration,{min:1,max:30000},v=>mutate(()=>o.animation.duration=v));field(af,'延遲 ms',o.animation.delay,{min:0,max:60000},v=>mutate(()=>o.animation.delay=v));
+    Motion.panel(root,[o]);const sec=section(root,'點擊互動'),af=fields(sec);
     field(af,'點擊動作',o.action?.type||'none',{values:['無','下一頁','上一頁','切換物件顯示'],ids:['none','next','prev','toggle']},v=>mutate(()=>{o.action={type:v,target:objects().find(t=>t.id!==o.id&&!t.locked)?.id||''}}));
     if(o.action?.type==='toggle'){const others=objects().filter(t=>t.id!==o.id);field(af,'目標物件',o.action.target,{values:others.map(t=>t.name),ids:others.map(t=>t.id),wide:true},v=>mutate(()=>o.action.target=v))}
   }
@@ -405,27 +403,20 @@ function validate(data){
   return data;
 }
 function compare(on){
-  finishText();comparing=on;document.body.classList.toggle('comparing',on);$('compareControls').hidden=!on;$('compare').setAttribute('aria-pressed',String(on));selected.clear();splitView();inspector();overlay();resize();
+  finishText();comparing=on;drawArt();document.body.classList.toggle('comparing',on);$('compareControls').hidden=!on;$('compare').setAttribute('aria-pressed',String(on));selected.clear();splitView();inspector();overlay();resize();
   for(const id of ['addImage','addText','addShape','guide'])$(id).disabled=on;
 }
 function splitView(){const v=$('split').value;$('refClip').style.clipPath='inset(0 '+(100-v)+'% 0 0)';$('seam').style.left=v+'%';$('split').setAttribute('aria-valuetext','原稿 '+v+'%')}
-function animateSlide(){
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  for(const o of objects()){if(o.hidden||o.animation?.type==='none'||reduce)continue;const el=$('art').querySelector('[data-id="'+CSS.escape(o.id)+'"]');const transform=el.style.transform;
-    const from={opacity:0};if(o.animation.type==='rise')from.transform=transform+' translateY(24px)';if(o.animation.type==='zoom')from.transform=transform+' scale(.88)';
-    el.animate([from,{opacity:o.opacity,transform}],{duration:o.animation.duration,delay:o.animation.delay,fill:'backwards',easing:'ease-out'});
-  }
-}
 function showControls(){if(!playing)return;document.body.classList.add('controls');clearTimeout(controlTimer);controlTimer=setTimeout(()=>document.body.classList.remove('controls'),1800)}
 function play(on){
   finishText();if(on&&comparing)compare(false);playing=on;selected.clear();document.body.classList.toggle('playing',on);$('playControls').hidden=!on;
   if(on){document.documentElement.requestFullscreen?.().catch(()=>{});showControls()}else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
-  render();if(on)animateSlide()
+  if(!on)Motion.leave();render();if(on)Motion.arrived()
 }
 function key(e){
   if(e.isComposing||edit||$('dialog').open||e.target.closest('input,select,textarea,[contenteditable=true]'))return;
-  const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
-  if(playing){if(['arrowright','arrowdown','pagedown',' ','arrowleft','arrowup','pageup','home','end','escape'].includes(k)){e.preventDefault();if(k==='escape')play(false);else go(k==='home'?0:k==='end'?deck.length-1:page+(['arrowleft','arrowup','pageup'].includes(k)?-1:1))}return}
+  const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if([' ','enter'].includes(k)&&e.target.closest('#live,#playControls'))return;
+  if(playing){if(['arrowright','arrowdown','pagedown',' ','arrowleft','arrowup','pageup','home','end','escape'].includes(k)){e.preventDefault();if(k==='escape')play(false);else if(k==='home'||k==='end')go(k==='home'?0:deck.length-1);else['arrowleft','arrowup','pageup'].includes(k)?Motion.prev():Motion.next()}return}
   if(comparing){if(k==='escape')compare(false);else if(k==='arrowright'||k==='arrowleft')go(page+(k==='arrowright'?1:-1));return}
   if(viewOnly){if(['arrowright','arrowdown','pagedown','arrowleft','arrowup','pageup'].includes(k)){e.preventDefault();go(page+(['arrowleft','arrowup','pageup'].includes(k)?-1:1))}return}
   if(mod){
@@ -440,7 +431,7 @@ function key(e){
 }
 $('sheet').addEventListener('pointerdown',startPointer);$('sheet').addEventListener('pointermove',movePointer);$('sheet').addEventListener('pointerup',endPointer);$('sheet').addEventListener('pointercancel',endPointer);
 $('sheet').addEventListener('dblclick',e=>{if(!playing&&!comparing&&!edit){const o=hit(coord(e));if(o?.kind==='text')beginText(o)}});
-$('sheet').addEventListener('click',e=>{if(!playing)return;const o=hit(coord(e));if(o?.action?.type==='toggle'){const el=$('art').querySelector('[data-id="'+CSS.escape(o.action.target)+'"]');if(el)el.style.display=el.style.display==='none'?'':'none'}else if(o?.action?.type==='prev')go(page-1);else go(page+1)});
+$('sheet').addEventListener('click',e=>{if(!playing)return;const o=hit(coord(e));if(o?.action?.type==='toggle'){const el=$('art').querySelector('[data-id="'+CSS.escape(o.action.target)+'"]');if(el)el.style.display=el.style.display==='none'?'':'none'}else if(o?.action?.type==='prev')go(page-1);else if(o?.action?.type==='next')go(page+1);else Motion.next()});
 document.addEventListener('keydown',key);
 const busy=e=>viewOnly||playing||comparing||edit||$('dialog').open||e.target.closest?.('input,select,textarea');
 for(const type of ['copy','cut'])document.addEventListener(type,e=>{if(busy(e)||!chosen().length)return;e.preventDefault();e.clipboardData.setData('text/plain','簡報物件');copySelected(type==='cut')});
@@ -452,10 +443,10 @@ $('undo').onclick=()=>historyStep(true);$('redo').onclick=()=>historyStep(false)
 $('file').onclick=()=>menu($('file'),[...(localStorage.getItem(storageKey)?[['載入這台電腦的舊草稿',loadDraft]]:[]),['匯出專案 JSON',exportProject],['開啟專案 JSON（取代共編內容）',()=>$('importFile').click()],['版本備份與還原',()=>Sync.history()],['還原 PDF 初始版本',()=>{const p=dialog('還原初始版本');note(p,'所有人看到的內容都會回到 13 頁 PDF 原稿，新增的頁面和圖片會移除。還原前會自動備份，也可以用復原取消。');p.append(btn('還原',()=>{$('dialog').close();mutate(()=>{deck=copy(seed);page=0;selected.clear()});Sync.queue('還原 PDF 初始版本前')}))}]]);
 $('share').onclick=()=>{const p=dialog('分享');const line=(title,text,url)=>{const h=make('h3');h.textContent=title;p.append(h);note(p,text);const r=make('div','guideRow'),i=make('input','dialoginput');i.readOnly=true;i.value=url;i.setAttribute('aria-label',title);r.append(i,btn('複製',async()=>{try{await navigator.clipboard.writeText(url);say('已複製'+title)}catch{i.select()}}));p.append(r)};line('觀看網址','只能觀看，會即時看到最新內容。',Sync.viewUrl());line('編輯網址','拿到的人都能修改內容，只給需要編輯的組員。',Sync.editUrl())};
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const raw=JSON.parse(await f.text()),data=validate(raw);for(const v of Object.values(raw.assets||{}))if(typeof v==='string'){say('上傳專案圖片中…');await Sync.upload(v)}mutate(()=>{deck=data.deck;sortPages();page=0;selected.clear()});Sync.queue('開啟專案檔前');say('已開啟專案')}catch(err){say('無法開啟：'+err.message)}e.target.value=''};
-$('compare').onclick=()=>compare(!comparing);$('split').oninput=splitView;$('exitCompare').onclick=()=>compare(false);$('play').onclick=()=>play(true);$('exitPlay').onclick=()=>play(false);$('prev').onclick=()=>go(page-1);$('next').onclick=()=>go(page+1);
+$('compare').onclick=()=>compare(!comparing);$('split').oninput=splitView;$('exitCompare').onclick=()=>compare(false);$('play').onclick=()=>play(true);$('exitPlay').onclick=()=>play(false);$('prev').onclick=()=>Motion.prev();$('next').onclick=()=>Motion.next();$('autoPlay').onclick=()=>Motion.toggleAuto();for(const t of ['click','dblclick','pointerdown'])$('live').addEventListener(t,e=>e.stopPropagation());
 $('addText').onclick=createText;$('addImage').onclick=()=>$('imageFile').click();$('imageFile').onchange=e=>{insertImages([...e.target.files]);e.target.value=''};$('pageAdd').onclick=()=>addPage();$('pageCopy').onclick=()=>addPage(current());$('pageUp').onclick=()=>movePage(-1);$('pageDown').onclick=()=>movePage(1);$('pageDelete').onclick=deletePage;$('addShape').onclick=()=>menu($('addShape'),[['矩形',()=>createShape('rect')],['橢圓',()=>createShape('ellipse')],['直線',()=>createShape('line')],['箭頭',()=>createShape('arrow')]]);
 $('guide').onclick=guideDialog;$('pointer').onclick=()=>{selected.clear();refreshSelection()};$('panels').onclick=()=>{document.body.classList.toggle('noSides');resize()};$('zoom').onchange=e=>{fitMode=e.target.value;resize()};$('closeDialog').onclick=()=>$('dialog').close();
-$('help').onclick=()=>{const p=dialog('編輯器操作');for(const line of ['雙擊文字修改，點畫布外提交。Ctrl+Enter 完成，Esc 取消文字變更。','拖曳八個控制點調整大小，上方圓點可旋轉。按住 Shift 等比例縮放或每 15° 旋轉。','Shift 點選可多選，Alt 點選可選取群組成員。從空白處拖曳可框選。拖曳時按 Alt 暫停吸附。','Ctrl+C／X／V 複製、剪下及跨頁貼上。Ctrl+G 群組，Ctrl+Shift+G 解組。Ctrl+Z 復原，Ctrl+Shift+Z 重做。','頁面上方的按鈕可以新增、複製、移動或刪除頁面。按「圖片」、直接貼上或把圖片拖進畫布都能插入圖片。','選取多段文字後，右側可以一次修改字型、字級、顏色等樣式。','圖層面板可以選取隱藏物件及鎖定的底圖。方向鍵微調位置，Shift 加方向鍵每次移動 10 px。','修改會自動儲存並同步給所有人。復原只會復原自己的修改。從「檔案」可以查看版本備份，或匯出 JSON。','原稿比對的左側顯示 PDF，右側顯示目前編輯內容。頁面索引的小圖固定顯示原稿。'])note(p,line)};
+$('help').onclick=()=>{const p=dialog('編輯器操作');for(const line of ['雙擊文字修改，點畫布外提交。Ctrl+Enter 完成，Esc 取消文字變更。','拖曳八個控制點調整大小，上方圓點可旋轉。按住 Shift 等比例縮放或每 15° 旋轉。','Shift 點選可多選，Alt 點選可選取群組成員。從空白處拖曳可框選。拖曳時按 Alt 暫停吸附。','Ctrl+C／X／V 複製、剪下及跨頁貼上。Ctrl+G 群組，Ctrl+Shift+G 解組。Ctrl+Z 復原，Ctrl+Shift+Z 重做。','頁面上方的按鈕可以新增、複製、移動或刪除頁面。按「圖片」、直接貼上或把圖片拖進畫布都能插入圖片。','播放時按滑鼠、空白鍵或方向鍵，物件會依步驟出現。播放列可切換逐步或自動播放。','第 11 頁的天平在播放和觀看時可以操作：點圓點改權重，或拖動秤盤。','選取多段文字後，右側可以一次修改字型、字級、顏色等樣式。','圖層面板可以選取隱藏物件及鎖定的底圖。方向鍵微調位置，Shift 加方向鍵每次移動 10 px。','修改會自動儲存並同步給所有人。復原只會復原自己的修改。從「檔案」可以查看版本備份，或匯出 JSON。','原稿比對的左側顯示 PDF，右側顯示目前編輯內容。頁面索引的小圖固定顯示原稿。'])note(p,line)};
 try{const v=JSON.parse(localStorage.getItem(storageKey+'-view')||'null');if(v){page=Math.min(deck.length-1,Math.max(0,v.page|0));prefs={...prefs,...v.prefs}}}catch{}
 render();new ResizeObserver(resize).observe($('viewport'));window.addEventListener('beforeunload',()=>{if(edit)finishText();flush()});
 Promise.all(['OriginalTC','OriginalInter','OriginalRoboto'].map(f=>document.fonts.load('600 24px '+f,'元A'))).then(()=>{measureCache.clear();render();return Sync.start()}).then(()=>{window.editorReady=true;$('loading').remove()});
