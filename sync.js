@@ -61,8 +61,9 @@ const Sync=(()=>{
         for(const q of [...synced.keys()])if(q.startsWith(it.s+'/'))synced.delete(q);
         deck.splice(at,1);touched=true;continue;
       }
-      seen.set(k,it.r);const next=canon({title:data.title,pos:data.pos}),clean=at<0||here.get(k)===synced.get(k);synced.set(k,next);
-      if(at<0){deck.push({id:it.s,title:data.title,pos:data.pos,reference:base?.reference,thumb:base?.thumb,objects:[],guides:[]});synced.set(id(it.s,GUIDES),'[]');touched=true}
+      seen.set(k,it.r);const next=canon({title:data.title,pos:data.pos}),clean=here.get(k)===synced.get(k);if(at>=0)synced.set(k,next);
+      if(at<0&&synced.has(k)){synced.set(k,next);continue} // 這頁剛在本機刪除、還沒送出，不要讓舊回應把它加回來
+      if(at<0){deck.push({id:it.s,title:data.title,pos:data.pos,reference:base?.reference,thumb:base?.thumb,objects:[],guides:[]});synced.set(k,next);synced.set(id(it.s,GUIDES),'[]');touched=true}
       else if(clean&&here.get(k)!==next){deck[at].title=data.title;deck[at].pos=data.pos;touched=true}
     }
     sortPages();const now=deck.findIndex(s=>s.id===viewing);
