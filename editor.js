@@ -9,6 +9,7 @@ function asset(key){
   if(!key)return '';
   if(cache.has(key))return cache.get(key);
   const data=window.ART_ASSETS[key];if(!data){if(key.startsWith('u:'))Sync.fetchAsset(key);return ''}
+  if(!data.startsWith('data:'))return data;
   const [header,b64]=data.split(','),raw=atob(b64),bytes=new Uint8Array(raw.length);
   for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
   const url=URL.createObjectURL(new Blob([bytes],{type:header.slice(5,header.indexOf(';'))}));
@@ -124,7 +125,7 @@ function drawObject(o){
   if(o.kind==='text'){e.append(textSvg(o))}
   else if(o.kind==='shape'&&o.shape==='path')e.append(pathSvg(o));
   else if(o.kind==='shape'){const s=sn('svg',{viewBox:'0 0 '+o.w+' '+o.h});const attr={fill:o.style.fill||'#e1edf3',stroke:o.style.stroke||'#36566b','stroke-width':o.style.strokeWidth??2};const sw=Number(attr['stroke-width'])/2;s.append(o.shape==='ellipse'?sn('ellipse',{cx:o.w/2,cy:o.h/2,rx:Math.max(0,o.w/2-sw),ry:Math.max(0,o.h/2-sw),...attr}):o.shape==='line'?sn('line',{x1:0,y1:o.h/2,x2:o.w,y2:o.h/2,...attr}):sn('rect',{x:sw,y:sw,width:Math.max(0,o.w-sw*2),height:Math.max(0,o.h-sw*2),...attr}));e.append(s)}
-  else{const shell=make('div','cropWindow'),im=make('img');im.src=asset(o.asset);im.alt='';im.draggable=false;const [l,t,r,b]=o.crop||[0,0,0,0],dw=100-l-r,dh=100-t-b;Object.assign(im.style,{width:10000/dw+'%',height:10000/dh+'%',left:-100*l/dw+'%',top:-100*t/dh+'%'});shell.append(im);e.append(shell)}
+  else{const shell=make('div','cropWindow'),im=make('img');im.decoding='sync';im.src=asset(o.asset);im.alt='';im.draggable=false;const [l,t,r,b]=o.crop||[0,0,0,0],dw=100-l-r,dh=100-t-b;Object.assign(im.style,{width:10000/dw+'%',height:10000/dh+'%',left:-100*l/dw+'%',top:-100*t/dh+'%'});shell.append(im);e.append(shell)}
   return e;
 }
 function drawArt(){$('art').replaceChildren(...objects().map(drawObject));Motion.afterDraw()}
@@ -134,9 +135,37 @@ function resize(){
   const sh=$('sheet');Object.assign(sh.style,{left:Math.max(0,(width-W*scale)/2)+'px',top:Math.max(0,(height-H*scale)/2)+'px',transform:'scale('+scale+')'});
   sh.style.setProperty('--stroke',1.3/scale+'px');sh.style.setProperty('--knob',8/scale+'px');sh.style.setProperty('--stem',19/scale+'px');
 }
+// ---- pictures: the current page first, its neighbours next, everything else in the background
+const pics=new Map();
+function loadPic(key){
+  if(pics.has(key))return pics.get(key);
+  const src=asset(key),e={ok:false,im:null};if(!src)return{ok:false,done:Promise.resolve()};
+  e.done=new Promise(res=>{let n=0;(function go(){
+    const im=new Image(),url=n&&!src.startsWith('blob:')?src+'?r='+n:src;let t=setTimeout(fail,25000),over=false;
+    function fail(){if(over)return;over=true;clearTimeout(t);im.onload=im.onerror=null;if(n++<4)setTimeout(go,600*2**n);else{pics.delete(key);res()}}
+    im.onload=()=>{if(over)return;over=true;clearTimeout(t);e.ok=true;e.im=im;if(n){cache.set(key,url);if(!drag&&!edit&&!playing)drawArt()}res()};im.onerror=fail;im.src=url})()});
+  pics.set(key,e);return e;
+}
+const pageKeys=s=>[...new Set(s.objects.filter(o=>o.kind==='image'&&!o.hidden).map(o=>o.asset))];
+const pageLoaded=s=>pageKeys(s).every(k=>pics.get(k)?.ok);
+const loadPage=s=>Promise.all(pageKeys(s).map(k=>loadPic(k).done));
+let warming=0;
+async function warm(){
+  const mine=++warming,here=current();await loadPage(here);if(mine!==warming)return;refreshThumbs();
+  const lean=navigator.connection?.saveData||innerWidth<=760,order=[page+1,page+2,page-1];if(!lean)deck.forEach((s,i)=>order.push(i));
+  for(const i of order){const s=deck[i];if(!s||pageLoaded(s))continue;await loadPage(s);if(mine!==warming)return;refreshThumbs()}
+}
+function refreshThumbs(){if(tab==='pages'&&!drag&&!edit&&!$('navigator').contains(document.activeElement))nav()}
+let refontTimer;
+function refont(){
+  clearTimeout(refontTimer);measureCache.clear();
+  if(drag||edit||(playing&&document.getAnimations().some(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity))){refontTimer=setTimeout(refont,500);return}
+  minis.clear();drawArt();refreshThumbs();
+}
 const minis=new Map(),seedJson={};
 function thumb(s,i){
   const json=Sync.canon(s.objects);const base=seed.find(b=>b.id===s.id);if(base&&json===(seedJson[s.id]??=Sync.canon(base.objects))){const im=make('img');im.alt='頁面縮圖';im.src=asset(s.thumb);return im}
+  if(base&&!pageLoaded(s)){const im=make('img');im.alt='頁面縮圖';im.src=asset(s.thumb);return im}
   const old=minis.get(s.id);if(old?.json===json)return old.el;
   const el=make('div','mini'),sh=make('div');sh.append(...s.objects.map(drawObject));el.append(sh);minis.set(s.id,{json,el});requestAnimationFrame(()=>sh.style.transform='scale('+el.clientWidth/W+')');return el;
 }
@@ -150,8 +179,8 @@ function nav(){
   }
   wrap.scrollTop=oldScroll;wrap.scrollLeft=oldLeft;
 }
-function go(i){finishText();page=Math.max(0,Math.min(deck.length-1,i));if(comparing&&!current().reference)compare(false);selected.clear();smartLines=[];render();if(playing)Motion.arrived();else{clearTimeout(saveTimer);saveTimer=setTimeout(flush,180)}if(tab==='pages')$('navigator').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})}
-function render(){drawArt();$('reference').src=asset(current().reference);$('compare').disabled=!current().reference;$('compare').title=current().reference?'':'新增的頁面沒有 PDF 原稿';$('pageTools').hidden=viewOnly||tab!=='pages';$('pageLabel').textContent=String(page+1).padStart(2,'0')+' / '+String(deck.length).padStart(2,'0')+'　·　16∶9';nav();inspector();overlay();resize();historyButtons()}
+function go(i){finishText();page=Math.max(0,Math.min(deck.length-1,i));if(comparing&&!current().reference)compare(false);selected.clear();smartLines=[];render();warm();if(playing)Motion.arrived();else{clearTimeout(saveTimer);saveTimer=setTimeout(flush,180)}if(tab==='pages')$('navigator').querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'})}
+function render(){drawArt();if(comparing)$('reference').src=asset(current().reference);$('compare').disabled=!current().reference;$('compare').title=current().reference?'':'新增的頁面沒有 PDF 原稿';$('pageTools').hidden=viewOnly||tab!=='pages';$('pageLabel').textContent=String(page+1).padStart(2,'0')+' / '+String(deck.length).padStart(2,'0')+'　·　16∶9';nav();inspector();overlay();resize();historyButtons()}
 function refreshSelection(){if(tab==='layers')nav();inspector();overlay()}
 function pickObject(o,add=false,individual=false){
   if(!o){if(!add)selected.clear();return}
@@ -196,7 +225,7 @@ const alphaMaps=new Map();
 function alphaMap(key){
   if(alphaMaps.has(key))return alphaMaps.get(key);alphaMaps.set(key,null);
   if(!asset(key)){alphaMaps.delete(key);return null}
-  const im=new Image();im.onload=()=>{const c=make('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);const d=g.getImageData(0,0,c.width,c.height).data,a=new Uint8Array(c.width*c.height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];alphaMaps.set(key,{w:c.width,h:c.height,a})};im.src=asset(key);return null;
+  const im=new Image();im.onload=()=>{const c=make('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);let d;try{d=g.getImageData(0,0,c.width,c.height).data}catch{return}const a=new Uint8Array(c.width*c.height);for(let i=0;i<a.length;i++)a[i]=d[i*4+3];alphaMaps.set(key,{w:c.width,h:c.height,a})};im.src=asset(key);return null;
 }
 function inside(o,p,tol=0){const v=rotate(p.x-o.x-o.w/2,p.y-o.y-o.h/2,-o.rotation),x=v.x+o.w/2,y=v.y+o.h/2;return x>=-tol&&y>=-tol&&x<=o.w+tol&&y<=o.h+tol?{x,y}:null}
 function touches(o,p){
@@ -403,7 +432,7 @@ function validate(data){
   return data;
 }
 function compare(on){
-  finishText();comparing=on;drawArt();document.body.classList.toggle('comparing',on);$('compareControls').hidden=!on;$('compare').setAttribute('aria-pressed',String(on));selected.clear();splitView();inspector();overlay();resize();
+  finishText();comparing=on;if(on)$('reference').src=asset(current().reference);drawArt();document.body.classList.toggle('comparing',on);$('compareControls').hidden=!on;$('compare').setAttribute('aria-pressed',String(on));selected.clear();splitView();inspector();overlay();resize();
   for(const id of ['addImage','addText','addShape','guide'])$(id).disabled=on;
 }
 function splitView(){const v=$('split').value;$('refClip').style.clipPath='inset(0 '+(100-v)+'% 0 0)';$('seam').style.left=v+'%';$('split').setAttribute('aria-valuetext','原稿 '+v+'%')}
@@ -449,4 +478,9 @@ $('guide').onclick=guideDialog;$('pointer').onclick=()=>{selected.clear();refres
 $('help').onclick=()=>{const p=dialog('編輯器操作');for(const line of ['雙擊文字修改，點畫布外提交。Ctrl+Enter 完成，Esc 取消文字變更。','拖曳八個控制點調整大小，上方圓點可旋轉。按住 Shift 等比例縮放或每 15° 旋轉。','Shift 點選可多選，Alt 點選可選取群組成員。從空白處拖曳可框選。拖曳時按 Alt 暫停吸附。','Ctrl+C／X／V 複製、剪下及跨頁貼上。Ctrl+G 群組，Ctrl+Shift+G 解組。Ctrl+Z 復原，Ctrl+Shift+Z 重做。','頁面上方的按鈕可以新增、複製、移動或刪除頁面。按「圖片」、直接貼上或把圖片拖進畫布都能插入圖片。','播放時按滑鼠、空白鍵或方向鍵，物件會依步驟出現。播放列可切換逐步或自動播放。','第 11 頁的天平在播放和觀看時可以操作：點圓點改權重，或拖動秤盤。','選取多段文字後，右側可以一次修改字型、字級、顏色等樣式。','圖層面板可以選取隱藏物件及鎖定的底圖。方向鍵微調位置，Shift 加方向鍵每次移動 10 px。','修改會自動儲存並同步給所有人。復原只會復原自己的修改。從「檔案」可以查看版本備份，或匯出 JSON。','原稿比對的左側顯示 PDF，右側顯示目前編輯內容。頁面索引的小圖固定顯示原稿。'])note(p,line)};
 try{const v=JSON.parse(localStorage.getItem(storageKey+'-view')||'null');if(v){page=Math.min(deck.length-1,Math.max(0,v.page|0));prefs={...prefs,...v.prefs}}}catch{}
 render();new ResizeObserver(resize).observe($('viewport'));window.addEventListener('beforeunload',()=>{if(edit)finishText();flush()});
-Promise.all(['OriginalTC','OriginalInter','OriginalRoboto'].map(f=>document.fonts.load('600 24px '+f,'元A'))).then(()=>{measureCache.clear();render();return Sync.start()}).then(()=>{window.editorReady=true;$('loading').remove()});
+// nothing below may block the page for ever: every wait has a limit and late files simply refresh the view
+const within=(p,ms)=>Promise.race([Promise.resolve(p).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
+document.fonts.addEventListener('loadingdone',refont);
+const fontsReady=within(Promise.all(['OriginalTC','OriginalInter','OriginalRoboto'].map(f=>document.fonts.load('600 24px '+f,'元A'))),2500);
+const synced0=Sync.start();
+Promise.all([fontsReady,synced0]).then(()=>{measureCache.clear();render();warm();return within(loadPage(current()),4000)}).finally(()=>{window.editorReady=true;$('loading').remove()});

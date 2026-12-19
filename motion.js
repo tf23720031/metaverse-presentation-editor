@@ -35,9 +35,9 @@ const Motion=(()=>{
   const BASE={type:'none',step:0,duration:600,delay:0,loop:'none'};
   function of(o){const a=o.animation||{};return a.custom||a.type!=='none'?{...BASE,...a}:{...BASE,...table.get(o.id)}}
   const bake=(o,from)=>{const a=of(from);o.animation={...a,custom:true};return o};
-  let step=0,timer,epoch=0,auto=null;
+  let step=0,timer,epoch=0,auto=null,holding=false;
   const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches,list=()=>objects().filter(o=>!o.hidden),node=o=>$('art').querySelector('[data-id="'+CSS.escape(o.id)+'"]');
-  const last=()=>Math.max(0,...list().map(o=>{const a=of(o);return a.type==='none'?0:a.step|0})),shown=o=>{const a=of(o);return a.type==='none'||(a.step|0)<=step};
+  const last=()=>Math.max(0,...list().map(o=>{const a=of(o);return a.type==='none'?0:a.step|0})),shown=o=>{const a=of(o);return a.type==='none'||(!holding&&(a.step|0)<=step)};
   const isAuto=()=>auto??viewOnly;
   const OFFSET='translate(54px,-16px) ';
   // 每次重畫後，把還沒輪到的物件藏起來
@@ -86,11 +86,16 @@ const Motion=(()=>{
     const put=v=>el.replaceChildren(textSvg({...o,text:o.text.replace(m[0],v)}));put((0).toFixed(dec));
     (function f(t){if(mine!==epoch||!el.isConnected){if(el.isConnected)el.replaceChildren(textSvg(o));return}const k=Math.max(0,Math.min(1,(t-t0)/a.duration));put(k===1?m[0]:(goal*(1-(1-k)**3)).toFixed(dec));if(k<1)requestAnimationFrame(f)})(performance.now());
   }
-  function enter(full=false){epoch++;clearTimeout(timer);step=full?last():0;drawArt();Balance.enter(!full);if(full)label();else run(0)}
-  function next(){if(step<last()){step++;drawArt();run(step)}else if(page<deck.length-1)go(page+1)}
+  async function enter(full=false){
+    const mine=++epoch;clearTimeout(timer);step=full?last():0;label();
+    // 圖片還沒到就先等一下，避免動畫播完圖才出現；最多等 6 秒
+    if(!full&&!pageLoaded(current())){holding=true;drawArt();await Promise.race([loadPage(current()),new Promise(r=>setTimeout(r,6000))]);if(mine!==epoch)return;holding=false}
+    holding=false;drawArt();Balance.enter(!full);if(full)label();else run(0);
+  }
+  function next(){if(holding){epoch++;holding=false;drawArt();Balance.enter(false);label();return}if(step<last()){step++;drawArt();run(step)}else if(page<deck.length-1)go(page+1)}
   function prev(){if(step>0){step--;epoch++;clearTimeout(timer);drawArt();label()}else if(page>0){back=true;go(page-1)}}
   let back=false;function arrived(){const f=back;back=false;enter(f)}
-  function leave(){epoch++;clearTimeout(timer);step=0}
+  function leave(){epoch++;holding=false;clearTimeout(timer);step=0}
   function label(){const n=last();$('playNumber').textContent=(page+1)+' / '+deck.length+(n?'　第 '+step+' / '+n+' 步':'');$('autoPlay').textContent=isAuto()?'自動播放':'逐步播放';$('autoPlay').setAttribute('aria-pressed',isAuto())}
   function toggleAuto(){auto=!isAuto();label();if(auto&&step<last())next()}
   // ---- 編輯面板

@@ -86,6 +86,7 @@ const Sync=(()=>{
       else if(i>=0)overwrite(slide.objects[i],copy(data));else slide.objects.push(copy(data));
     }
     if(!touched)return;
+    warm();
     for(const s of deck)s.objects.sort((a,b)=>a.z-b.z||(a.id<b.id?-1:1));
     const typing=edit&&document.activeElement===edit.input;
     if($('inspector').contains(document.activeElement)&&document.activeElement.matches('input,select')){drawArt();nav();overlay()}else render();
@@ -135,7 +136,7 @@ const Sync=(()=>{
     if(loading.has(aid))return;
     loading.set(aid,rpc('deck_asset_get',{p_id:aid}).then(d=>{if(!d)throw Error('missing');putLocal(aid,d);if(!drag&&!edit){drawArt();nav()}}).catch(()=>setTimeout(()=>loading.delete(aid),8000)));
   }
-  function putLocal(aid,data){window.ART_ASSETS[aid]=data;alphaMaps.delete(aid);minis.clear()}
+  function putLocal(aid,data){window.ART_ASSETS[aid]=data;alphaMaps.delete(aid);pics.delete(aid);minis.clear()}
   async function upload(data){
     const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data))),aid='u:'+[...h].map(b=>b.toString(16).padStart(2,'0')).join('');
     await rpc('deck_asset_put',{p_key:key,p_id:aid,p_data:data});putLocal(aid,data);return aid;
@@ -151,7 +152,7 @@ const Sync=(()=>{
       r.append(t,b);p.append(r)}
   }
   async function start(){
-    synced=mapOf(seed);setMode();await Promise.race([pull(),new Promise(r=>setTimeout(r,7000))]);
+    synced=mapOf(seed);setMode();await Promise.race([pull(),new Promise(r=>setTimeout(r,4000))]);
     if(over)return;connect();tick();
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});addEventListener('online',()=>{pull();queue()});
     addEventListener('beforeunload',e=>{if(canEdit&&hasChanges()){send();e.preventDefault();e.returnValue=''}});
