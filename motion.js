@@ -21,8 +21,8 @@ const Motion=(()=>{
       [1,'rise',[37]],[1,'fade',[36,2,44,46,53,...r(8,14)],{w:350}],[2,'rise',[39]],[2,'fade',[38,3,47,50,54,...r(15,21)],{w:350}],[3,'rise',[41]],[3,'fade',[40,4,45,48,49,51,55,...r(22,28)],{w:350}],[4,'wipe',[42],{d:800}],[4,'fade',[29],{w:500}]],
     11:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[35,36,37,38,39,19,20,43,44,45,46,47,48,49,50,51,52,54,55,56],{w:200,d:800}],
       // 每一步放上一個因素：框滑入、引線描出，砝碼再落進秤盤（砝碼由 Balance 處理）。先風險、後效益。
-      ...[[29,14,2,3,23],[30,15,6,7,24],[31,16,8,9,25],[64,62,10,11,65],[32,63,4,5,26],[33,17,60,61,27],[34,18,12,13,28]].flatMap(([box,num,a,b,line],i)=>[[i+1,i<4?'left':'right',[box,num,a,b],{d:500}],[i+1,'draw',[line],{w:300,d:500}]]),
-      [8,'wipe',[40],{d:800}],[8,'fade',[21],{w:500}]],
+      ...[[29,14,2,3,23],[30,15,6,7,24],[31,16,8,9,25],[64,62,10,11,65],[32,17,4,5,26],[34,18,12,13,28]].flatMap(([box,num,a,b,line],i)=>[[i+1,i<4?'left':'right',[box,num,a,b],{d:500}],[i+1,'draw',[line],{w:300,d:500}]]),
+      [7,'wipe',[40],{d:800}],[7,'fade',[21],{w:500}]],
     // 第 12 頁：射線從消失點往外畫出，ROI 焦點亮起；五個方向的文字依序從消失點飛進框裡，最後焦點連到趨勢預測
     12:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[39,...r(40,52),55,54],{d:1200}],[0,'wipeR',r(27,35),{w:500,d:1300}],
       [0,'fade',r(21,25),{w:300,sx:900}],[0,'zoom',[59,60],{w:1500,d:700}],[0,'fade',[58],{w:1900,d:700,loop:'beacon'}],
@@ -131,13 +131,12 @@ const Motion=(()=>{
    播放時從水平開始，每一步有一個因素的砝碼落進秤盤，天平逐步傾斜；觀看與編輯時直接顯示全部權重。 */
 const Balance=(()=>{
   const ID={post:'p11-image-039',right:'p11-image-038',left:'p11-image-037',panR:'p11-image-036',panL:'p11-image-035',labelL:'p11-text-019',labelR:'p11-text-020',bit:'p11-image-049'},DIMS=[44,45,46,47,48].map(n=>'p11-image-0'+n);
-  // 左欄四項風險、右欄三項效益；預設 10 比 7，差 3 分時與 PDF 原稿的傾斜相同
-  const FACTORS=[['p11-text-002','技術成本',3,-1],['p11-text-006','資訊安全',3,-1],['p11-text-008','法律規範',2,-1],['p11-text-010','平台依賴',2,-1],['p11-text-004','市場接受度',2,1],['p11-text-060','營運效率',2,1],['p11-text-012','投資報酬率',3,1]];
+  // 左欄四項風險、右欄兩項效益；預設 10 比 7，差 3 分時與 PDF 原稿的傾斜相同。順序沿用原版，舊存檔的分數仍對得上
+  const FACTORS=[['p11-text-002','技術成本',3,-1],['p11-text-004','市場接受度',3,1],['p11-text-006','資訊安全',3,-1],['p11-text-008','法律規範',2,-1],['p11-text-010','平台依賴',2,-1],['p11-text-012','投資報酬率',4,1]];
   // 原稿傾角、最大傾角；傾角隨分差平滑趨近上限，逐項加重時每一步都看得出變化，差 3 分時剛好是原稿傾角
   const REST=-10.1,MAX=20,K=Math.atanh(-REST/MAX)/3;
   let w=null,els=null,th=0,vel=0,raf=0,hold=null,t0=0,touched=false,layer,fly=null,entered=false,instant=false;
   const landed=new Set(),flying=new Map();
-  // 舊版存的是 6 項權重，項目順序不同，直接改用預設值
   const saved=p=>{const b=Array.isArray(p.balance)&&p.balance.length===FACTORS.length?p.balance:[];return FACTORS.map((f,i)=>({w:Number.isFinite(b[i]?.w)?Math.max(0,Math.min(5,b[i].w)):f[2],side:b[i]?.side===1||b[i]?.side===-1?b[i].side:f[3]}))};
   const find=id=>objects().find(o=>o.id===id&&!o.hidden),post=()=>find(ID.post);
   const active=()=>(playing||viewOnly)&&!comparing&&[ID.post,ID.left,ID.right,ID.panL,ID.panR].every(find);
@@ -207,7 +206,7 @@ const Balance=(()=>{
     for(const [e,z] of [[els.post,1],[els.panL,2],[els.panR,2]])e.el.style.zIndex=off?z:'';
     for(const d of els.dims)if(!d.el.dataset.wait)d.el.style.opacity=d.o.opacity*Math.max(0,1-Math.abs(th)/2);
   }
-  function verdict(){const [a,b]=sums();return a===b?'兩邊平衡 → 先以試點驗證':a>b?'成本與風險較重 → 先小規模試點':'市場與效益較重 → 可評估擴大投入'}
+  function verdict(){const [a,b]=sums();return a===b?'兩邊平衡':a>b?'成本與風險較重':'市場與效益較重'}
   function info(pop){if(!els?.info)return;const [a,b]=sums();els.info.replaceChildren();const s=(c,t)=>{const e=make('span',c);e.textContent=t;els.info.append(e);return e};
     if(!touched&&!playing){s('hint','點圓點調整權重，或直接拖動秤盤');return}
     if(!touched&&!landed.size){s('hint','逐項放上秤盤，看看哪一邊比較重');return}
