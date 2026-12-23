@@ -1,7 +1,7 @@
 'use strict';
 /* 播放動畫。預設編排放在 PLAN，不寫進簡報資料；使用者改過動畫的物件以自己的設定為準。 */
 const Motion=(()=>{
-  const TYPES={none:'無',fade:'淡入',rise:'上移',left:'從左滑入',right:'從右滑入',zoom:'放大',wipe:'向右展開',wipeR:'向左展開',wipeUp:'向上展開',draw:'描繪線條',count:'數字累加',dock:'拼合就位'},LOOPS={none:'無',float:'漂浮',pulse:'脈動'};
+  const TYPES={none:'無',fade:'淡入',rise:'上移',left:'從左滑入',right:'從右滑入',zoom:'放大',wipe:'向右展開',wipeR:'向左展開',wipeUp:'向上展開',draw:'描繪線條',count:'數字累加',dock:'拼合就位',emerge:'從遠方浮現'},LOOPS={none:'無',float:'漂浮',pulse:'脈動',beacon:'光暈擴散'};
   const r=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
   // [步驟, 效果, 物件編號, {d:時長, w:延遲, sx/sy:依位置錯開}]
   const sections=(a,b,c)=>[[1,'fade',a,{sy:300}],[2,'fade',b,{sy:300}],[3,'fade',c,{sy:300}]];
@@ -23,7 +23,12 @@ const Motion=(()=>{
       // 每一步放上一個因素：框滑入、引線描出，砝碼再落進秤盤（砝碼由 Balance 處理）。先風險、後效益。
       ...[[29,14,2,3,23],[30,15,6,7,24],[31,16,8,9,25],[64,62,10,11,65],[32,63,4,5,26],[33,17,60,61,27],[34,18,12,13,28]].flatMap(([box,num,a,b,line],i)=>[[i+1,i<4?'left':'right',[box,num,a,b],{d:500}],[i+1,'draw',[line],{w:300,d:500}]]),
       [8,'wipe',[40],{d:800}],[8,'fade',[21],{w:500}]],
-    12:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[39,...r(40,52),55,54],{d:1200}],[0,'wipeR',r(27,35),{w:500,d:1300}],[0,'fade',r(21,25),{w:300,sx:900}],[1,'left',[2,3,4]],[2,'left',[5,6,7]],[3,'left',[8,9,10]],[4,'left',[11,12,13]],[5,'left',[14,15,16]],[6,'draw',[20]],[6,'zoom',[26,17,18],{w:300}]],
+    // 第 12 頁：射線從消失點往外畫出，ROI 焦點亮起；五個方向的文字依序從消失點飛進框裡，最後焦點連到趨勢預測
+    12:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[39,...r(40,52),55,54],{d:1200}],[0,'wipeR',r(27,35),{w:500,d:1300}],
+      [0,'fade',r(21,25),{w:300,sx:900}],[0,'zoom',[59,60],{w:1500,d:700}],[0,'fade',[58],{w:1900,d:700,loop:'beacon'}],
+      // 射線圖在框的位置是挖空的，框要先出現；文字再從消失點飛進框裡
+      ...[[2,3,4],[5,6,7],[8,9,10],[11,12,13],[14,15,16]].map((ids,i)=>[i+1,'emerge',ids,{d:900,ox:1128,oy:378}]),
+      [6,'draw',[20],{d:500}],[6,'zoom',[26,17,18],{w:350}]],
     13:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'wipeUp',[19],{w:200,d:1500}],[0,'fade',[11,24,25,26,27,28,29,30,31,32,33,34,35,36,37,39],{w:1500}],[1,'left',[15,2,3,4]],[2,'left',[16,5,6,7]],[3,'left',[17,8,9,10]],[4,'dock',[18],{d:900}],[4,'fade',[12],{w:700}],[5,'wipe',[20],{d:700}],[5,'fade',[13],{w:400}]]
   };
   const table=new Map();
@@ -31,7 +36,7 @@ const Motion=(()=>{
     const byNum=new Map(s.objects.map(o=>[+o.id.split('-').pop(),o]));
     for(const [step,type,nums,o={}] of PLAN[i+1]||[]){
       const list=nums.map(n=>byNum.get(n)).filter(Boolean),k=o.sx?'x':'y',span=o.sx||o.sy||0,c=list.map(b=>b[k]+(k==='x'?b.w:b.h)/2),lo=Math.min(...c),hi=Math.max(...c);
-      list.forEach((b,j)=>table.set(b.id,{type,step,duration:o.d||600,delay:(o.w||0)+(span&&hi>lo?Math.round(span*(c[j]-lo)/(hi-lo)):0),loop:'none'}));
+      list.forEach((b,j)=>table.set(b.id,{type,step,duration:o.d||600,delay:(o.w||0)+(span&&hi>lo?Math.round(span*(c[j]-lo)/(hi-lo)):0),loop:o.loop||'none',...(o.ox!=null&&{ox:o.ox,oy:o.oy})}));
     }
   });
   const BASE={type:'none',step:0,duration:600,delay:0,loop:'none'};
@@ -53,6 +58,7 @@ const Motion=(()=>{
   }
   function loop(el,kind){
     if(calm())return;
+    if(kind==='beacon'){const t={duration:2000,iterations:Infinity,easing:'ease-out'},op=parseFloat(el.style.opacity||1);el.animate([{transform:'scale(.7)'},{transform:'scale(1.7)'}],{...t,composite:'add'});el.animate([{opacity:Math.min(1,op*2.5)},{opacity:0}],t);return}
     const f=kind==='float'?[{transform:'translateY(0)'},{transform:'translateY(-9px)'}]:[{transform:'scale(1)'},{transform:'scale(1.045)'}];
     el.animate(f,{duration:kind==='float'?1700:900,iterations:Infinity,direction:'alternate',easing:'ease-in-out',composite:'add'});
   }
@@ -71,6 +77,8 @@ const Motion=(()=>{
         case'wipe':go([{clipPath:inset(E,'100%',E,E)},{clipPath:open}],{easing:'ease-in-out'});break;
         case'wipeR':go([{clipPath:inset(E,E,E,'100%')},{clipPath:open}],{easing:'ease-in-out'});break;
         case'wipeUp':go([{clipPath:inset('100%',E,E,E)},{clipPath:open}],{easing:'ease-in-out'});break;
+        // 從消失點（未指定時為頁面中央）縮小處沿透視方向飛到定位
+        case'emerge':{const dx=(a.ox??672)-(o.x+o.w/2),dy=(a.oy??378)-(o.y+o.h/2);go([{opacity:0,transform:'translate('+dx+'px,'+dy+'px) scale(.12) '+base},{opacity:op,transform:'translate('+dx*.06+'px,'+dy*.06+'px) scale(1.02) '+base,offset:.8},{opacity:op,transform:base}],{easing:'cubic-bezier(.2,.6,.2,1)'});break}
         case'dock':go([{transform:OFFSET+base},{transform:'translate(-5px,2px) '+base,offset:.72},{transform:base}],{easing:'ease-in-out'});break;
         case'draw':if(o.shape==='path'&&!o.style.dash){
             el.querySelectorAll('polyline').forEach(p=>{p.setAttribute('pathLength','1');p.setAttribute('stroke-dasharray','1 1');p.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{...opt,easing:'ease-in-out'}).onfinish=()=>{p.removeAttribute('pathLength');p.setAttribute('stroke-dasharray','none')}});
