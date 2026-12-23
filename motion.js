@@ -20,7 +20,9 @@ const Motion=(()=>{
     10:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[5],{w:300}],[0,'wipe',[35],{w:500,d:700}],[0,'fade',[6],{w:1000}],[0,'wipe',[34],{w:1200,d:700}],[0,'zoom',[31,32,33],{w:700,sx:1000}],[0,'fade',[7],{w:1800}],
       [1,'rise',[37]],[1,'fade',[36,2,44,46,53,...r(8,14)],{w:350}],[2,'rise',[39]],[2,'fade',[38,3,47,50,54,...r(15,21)],{w:350}],[3,'rise',[41]],[3,'fade',[40,4,45,48,49,51,55,...r(22,28)],{w:350}],[4,'wipe',[42],{d:800}],[4,'fade',[29],{w:500}]],
     11:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[35,36,37,38,39,19,20,43,44,45,46,47,48,49,50,51,52,54,55,56],{w:200,d:800}],
-      [1,'fade',[29,30,31,...r(2,7),14,15,16],{sy:600}],[1,'draw',[23,24,25],{w:400,sy:600}],[2,'fade',[32,33,34,...r(8,13),17,18],{sy:600}],[2,'draw',[26,27,28],{w:400,sy:600}],[3,'wipe',[40],{d:800}],[3,'fade',[21],{w:500}]],
+      // 每一步放上一個因素：框滑入、引線描出，砝碼再落進秤盤（砝碼由 Balance 處理）。先風險、後效益。
+      ...[[29,14,2,3,23],[30,15,6,7,24],[31,16,8,9,25],[64,62,10,11,65],[32,63,4,5,26],[33,17,60,61,27],[34,18,12,13,28]].flatMap(([box,num,a,b,line],i)=>[[i+1,i<4?'left':'right',[box,num,a,b],{d:500}],[i+1,'draw',[line],{w:300,d:500}]]),
+      [8,'wipe',[40],{d:800}],[8,'fade',[21],{w:500}]],
     12:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'fade',[39,...r(40,52),55,54],{d:1200}],[0,'wipeR',r(27,35),{w:500,d:1300}],[0,'fade',r(21,25),{w:300,sx:900}],[1,'left',[2,3,4]],[2,'left',[5,6,7]],[3,'left',[8,9,10]],[4,'left',[11,12,13]],[5,'left',[14,15,16]],[6,'draw',[20]],[6,'zoom',[26,17,18],{w:300}]],
     13:[[0,'rise',[0]],[0,'fade',[1],{w:300}],[0,'wipeUp',[19],{w:200,d:1500}],[0,'fade',[11,24,25,26,27,28,29,30,31,32,33,34,35,36,37,39],{w:1500}],[1,'left',[15,2,3,4]],[2,'left',[16,5,6,7]],[3,'left',[17,8,9,10]],[4,'dock',[18],{d:900}],[4,'fade',[12],{w:700}],[5,'wipe',[20],{d:700}],[5,'fade',[13],{w:400}]]
   };
@@ -116,31 +118,65 @@ const Motion=(()=>{
   return{of,bake,afterDraw,arrived,next,prev,leave,panel,pagePanel,toggleAuto,shown,calm,get step(){return step},last}
 })();
 
-/* 第 11 頁天平：橫梁繞支點轉動，秤盤保持垂直並跟著掛點移動。預設權重下和 PDF 完全相同。 */
+/* 第 11 頁天平：橫梁繞支點轉動，秤盤保持垂直並跟著掛點移動。預設權重下和 PDF 完全相同。
+   播放時從水平開始，每一步有一個因素的砝碼落進秤盤，天平逐步傾斜；觀看與編輯時直接顯示全部權重。 */
 const Balance=(()=>{
   const ID={post:'p11-image-039',right:'p11-image-038',left:'p11-image-037',panR:'p11-image-036',panL:'p11-image-035',labelL:'p11-text-019',labelR:'p11-text-020',bit:'p11-image-049'},DIMS=[44,45,46,47,48].map(n=>'p11-image-0'+n);
-  const FACTORS=[['p11-text-002','技術成本',3,-1],['p11-text-004','市場接受度',3,1],['p11-text-006','資訊安全',3,-1],['p11-text-008','法律規範',2,-1],['p11-text-010','平台依賴',2,-1],['p11-text-012','投資報酬率',4,1]];
-  const REST=-10.1,PER=3.37,MAX=17; // 原稿傾角、每差一分轉幾度、最大傾角
-  let w=null,els=null,th=0,vel=0,raf=0,hold=null,t0=0,touched=false,layer;
-  const saved=p=>FACTORS.map((f,i)=>({w:Number.isFinite(p.balance?.[i]?.w)?Math.max(0,Math.min(5,p.balance[i].w)):f[2],side:p.balance?.[i]?.side===1||p.balance?.[i]?.side===-1?p.balance[i].side:f[3]}));
+  // 左欄四項風險、右欄三項效益；預設 10 比 7，差 3 分時與 PDF 原稿的傾斜相同
+  const FACTORS=[['p11-text-002','技術成本',3,-1],['p11-text-006','資訊安全',3,-1],['p11-text-008','法律規範',2,-1],['p11-text-010','平台依賴',2,-1],['p11-text-004','市場接受度',2,1],['p11-text-060','營運效率',2,1],['p11-text-012','投資報酬率',3,1]];
+  // 原稿傾角、最大傾角；傾角隨分差平滑趨近上限，逐項加重時每一步都看得出變化，差 3 分時剛好是原稿傾角
+  const REST=-10.1,MAX=20,K=Math.atanh(-REST/MAX)/3;
+  let w=null,els=null,th=0,vel=0,raf=0,hold=null,t0=0,touched=false,layer,fly=null,entered=false,instant=false;
+  const landed=new Set(),flying=new Map();
+  // 舊版存的是 6 項權重，項目順序不同，直接改用預設值
+  const saved=p=>{const b=Array.isArray(p.balance)&&p.balance.length===FACTORS.length?p.balance:[];return FACTORS.map((f,i)=>({w:Number.isFinite(b[i]?.w)?Math.max(0,Math.min(5,b[i].w)):f[2],side:b[i]?.side===1||b[i]?.side===-1?b[i].side:f[3]}))};
   const find=id=>objects().find(o=>o.id===id&&!o.hidden),post=()=>find(ID.post);
   const active=()=>(playing||viewOnly)&&!comparing&&[ID.post,ID.left,ID.right,ID.panL,ID.panR].every(find);
-  const sums=()=>w.reduce((s,f)=>{s[f.side<0?0:1]+=f.w;return s},[0,0]);
-  const target=()=>{if(hold!==null)return hold;const [a,b]=sums();return Math.max(-MAX,Math.min(MAX,(b-a)*PER))-REST};
+  const counted=i=>!playing||landed.has(i),allIn=()=>w.every((f,i)=>counted(i));
+  const sums=()=>w.reduce((s,f,i)=>{if(counted(i))s[f.side<0?0:1]+=f.w;return s},[0,0]);
+  const target=()=>{if(hold!==null)return hold;const [a,b]=sums();return MAX*Math.tanh((b-a)*K)-REST};
   const spin=(x,y,c,a)=>{const t=a*Math.PI/180,dx=x-c.x,dy=y-c.y;return{x:c.x+dx*Math.cos(t)-dy*Math.sin(t),y:c.y+dx*Math.sin(t)+dy*Math.cos(t)}};
   // 使用者可能移動過天平，錨點以物件目前的位置換算
   const at=(o,seedBox,x,y)=>({x:o.x+(x-seedBox.x)/seedBox.w*o.w,y:o.y+(y-seedBox.y)/seedBox.h*o.h});
   const seedOf=id=>window.SOURCE_DECK[10].objects.find(o=>o.id===id);
   function attach(){
     cancelAnimationFrame(raf);raf=0;els=null;layer||=$('live');
-    if(!active()){layer.replaceChildren();layer.hidden=true;w=null;return}
+    if(!active()){layer.replaceChildren();layer.hidden=true;w=null;entered=false;stopFlights();landed.clear();return}
     if(!w){w=saved(post());th=target();vel=0;touched=false}
     const g=id=>{const o=find(id);return o&&{o,el:$('art').querySelector('[data-id="'+CSS.escape(id)+'"]')}};els={};for(const k in ID)els[k]=g(ID[k]);
     const P=els.post.o;els.pivot=at(P,seedOf(ID.post),671.5,278.5);els.hookL=at(els.left.o,seedOf(ID.left),497,314);els.hookR=at(els.right.o,seedOf(ID.right),846,251);
     els.dims=objects().filter(o=>DIMS.includes(o.id)&&!o.hidden).map(o=>({o,el:$('art').querySelector('[data-id="'+CSS.escape(o.id)+'"]')}));
-    controls();pose();kick();
+    controls();if(entered)drop();pose();kick();
   }
-  function enter(intro){if(!active())return;w=saved(post());touched=false;hold=null;th=intro&&!Motion.calm()?-REST*1.9:target();vel=0;attach()}
+  function enter(intro){
+    if(!active())return;w=saved(post());touched=false;hold=null;stopFlights();landed.clear();entered=true;instant=!intro;
+    th=target()+(intro&&!Motion.calm()?(playing?5:-REST*1.9):0);vel=0;attach();instant=false;
+  }
+  // 播放時：剛輪到的因素丟一個砝碼到秤盤，落下後才計分；倒退時拿掉
+  function stopFlights(){for(const a of flying.values())a.cancel();flying.clear()}
+  function drop(){
+    if(!playing)return;let changed=false;
+    FACTORS.forEach(([id],i)=>{
+      const t=find(id),on=!!t&&Motion.shown(t);
+      if(!on){if(flying.has(i)){flying.get(i).cancel();flying.delete(i)}if(landed.delete(i))changed=true;return}
+      if(landed.has(i)||flying.has(i))return;
+      if(instant||Motion.calm()){landed.add(i);changed=true;return}
+      throwWeight(i,t);
+    });
+    if(changed)info();
+  }
+  function throwWeight(i,t){
+    const f=w[i],pan=f.side<0?els.panL:els.panR,hook=f.side<0?els.hookL:els.hookR,p=spin(hook.x,hook.y,els.pivot,th);
+    const from={x:t.x+t.w/2,y:t.y+t.h/2},to={x:pan.o.x+pan.o.w/2+p.x-hook.x,y:pan.o.y+pan.o.h*.62+p.y-hook.y};
+    const chip=make('div','drop '+(f.side<0?'risk':'gain'));chip.textContent=FACTORS[i][1]+' +'+f.w;fly.append(chip);
+    const at=(x,y,k,o)=>({transform:'translate('+x+'px,'+y+'px) translate(-50%,-50%) scale('+k+')',opacity:o});
+    const top=Math.min(from.y,to.y)-70;
+    const a=chip.animate([at(from.x,from.y,.7,0),at(from.x,from.y,1,1),at((from.x+to.x)/2,top,1,1),at(to.x,to.y,.85,1),at(to.x,to.y,.4,0)],
+      {duration:1150,delay:420,fill:'both',easing:'cubic-bezier(.45,0,.55,1)',composite:'replace'});
+    flying.set(i,a);
+    a.onfinish=()=>{chip.remove();if(flying.get(i)!==a)return;flying.delete(i);landed.add(i);vel+=(f.side<0?-1:1)*(8+f.w*4);info(true);kick()};
+    a.oncancel=()=>chip.remove();
+  }
   function kick(){if(!raf&&els){t0=performance.now();raf=requestAnimationFrame(frame)}}
   function frame(t){
     raf=0;if(!els)return;let dt=Math.min(.05,(t-t0)/1000);t0=t;const goal=target();
@@ -162,12 +198,17 @@ const Balance=(()=>{
     for(const [e,z] of [[els.post,1],[els.panL,2],[els.panR,2]])e.el.style.zIndex=off?z:'';
     for(const d of els.dims)if(!d.el.dataset.wait)d.el.style.opacity=d.o.opacity*Math.max(0,1-Math.abs(th)/2);
   }
-  function verdict(){const [a,b]=sums();return a===b?'兩邊平衡':a>b?'成本與風險較重':'市場與效益較重'}
-  function info(){const [a,b]=sums();els.info.replaceChildren();const s=(c,t)=>{const e=make('span',c);e.textContent=t;els.info.append(e)};
-    if(!touched){s('hint','點圓點調整權重，或直接拖動秤盤');return}
-    s('risk','成本與風險 '+a);s('mid',verdict());s('gain','市場與效益 '+b);const r=btn('重設',()=>{w=saved(post());touched=false;controls();kick()});els.info.append(r)}
+  function verdict(){const [a,b]=sums();return a===b?'兩邊平衡 → 先以試點驗證':a>b?'成本與風險較重 → 先小規模試點':'市場與效益較重 → 可評估擴大投入'}
+  function info(pop){if(!els?.info)return;const [a,b]=sums();els.info.replaceChildren();const s=(c,t)=>{const e=make('span',c);e.textContent=t;els.info.append(e);return e};
+    if(!touched&&!playing){s('hint','點圓點調整權重，或直接拖動秤盤');return}
+    if(!touched&&!landed.size){s('hint','逐項放上秤盤，看看哪一邊比較重');return}
+    s('risk','成本與風險 '+a);if(allIn()||touched)s('mid',verdict());else s('mid','　｜　');s('gain','市場與效益 '+b);
+    if(pop&&!Motion.calm())els.info.animate([{transform:'translate(-50%,-50%) scale(1.08)'},{transform:'translate(-50%,-50%) scale(1)'}],{duration:350,easing:'ease-out'});
+    if(touched){const r=btn('重設',()=>{w=saved(post());touched=false;controls();kick()});els.info.append(r)}}
   function controls(){
-    const focus=layer.contains(document.activeElement)?document.activeElement.dataset.k:null;layer.hidden=false;layer.replaceChildren();
+    const focus=layer.contains(document.activeElement)?document.activeElement.dataset.k:null;layer.hidden=false;
+    // 飛行中的砝碼不能跟著重畫被移除
+    if(!fly||!layer.contains(fly)){fly=make('div','flyLayer');layer.replaceChildren(fly)}else for(const c of [...layer.children])if(c!==fly)c.remove();
     FACTORS.forEach(([id,name],i)=>{
       const t=find(id);if(!t||(playing&&!Motion.shown(t)))return;const f=w[i],box=make('div','factor '+(f.side<0?'risk':'gain'));box.setAttribute('role','group');box.setAttribute('aria-label',name+'權重，'+(f.side<0?'成本與風險':'市場與效益'));
       Object.assign(box.style,{left:t.x+t.w+3+'px',top:t.y+t.h/2-13+'px'});

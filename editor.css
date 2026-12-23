@@ -21,3 +21,4 @@ footer{min-height:36px;gap:8px;padding:4px 14px;background:#f6f8f6;border-top:1p
 body:not(.playing) #live{opacity:0;transition:opacity .2s}body:not(.playing) #viewport:hover #live,body:not(.playing) #live:focus-within{opacity:1}@media(hover:none){body:not(.playing) #live{opacity:1}}
 #autoPlay{border-color:#ffffff40}.playing #autoPlay[aria-pressed=true]{background:#cfe6f1;color:#123b50}#playNumber{white-space:nowrap}
 #loading{gap:14px}#loading button{border:1px solid #b9c8d0;background:#fff}
+.flyLayer{position:absolute;inset:0;pointer-events:none}.drop{position:absolute;left:0;top:0;white-space:nowrap;font-size:15px;font-weight:700;line-height:1;padding:7px 12px;border-radius:999px;color:#fff;box-shadow:0 6px 16px #10283a40;will-change:transform,opacity}.drop.risk{background:#2e4254}.drop.gain{background:#2269a0}
